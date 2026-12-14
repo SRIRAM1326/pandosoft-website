@@ -327,7 +327,6 @@
         'Requirement Description': requirementDesc,
         'Privacy Consent': 'Confirmed',
         _subject: 'New Website Enquiry — ' + serviceRequired + ' (' + companyName + ')',
-        _cc: 'admin@pandosoftindia.com',
         _template: 'table',
         _captcha: 'false',
         _honey: ''
@@ -354,11 +353,12 @@
         }
       }
 
-      function finishError() {
+      function finishError(customMessage) {
         if (formStatus) {
           formStatus.className = 'form-status form-status--error is-visible';
           formStatus.textContent =
-            'We could not submit your enquiry right now. Please try again or email info@pandosoftindia.com directly.';
+            customMessage ||
+            'We could not submit your enquiry right now. Please try again or email admin@pandosoftindia.com directly.';
         }
         if (submitBtn) {
           submitBtn.disabled = false;
@@ -368,23 +368,43 @@
       }
 
       if (endpoint) {
+        const formData = new FormData();
+        Object.keys(payload).forEach(function (key) {
+          formData.append(key, payload[key]);
+        });
+
         fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify(payload)
+          headers: { 'Accept': 'application/json' },
+          body: formData
         })
           .then(function (res) {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.json();
+            return res.json().catch(function () { return {}; }).then(function (data) {
+              return { ok: res.ok, status: res.status, data: data };
+            });
           })
-          .then(function (data) {
-            if (data && (data.success === 'true' || data.success === true)) {
+          .then(function (result) {
+            const data = result.data || {};
+            if (result.ok && (data.success === 'true' || data.success === true)) {
               finishSuccess();
+            } else if (data.message && /activat/i.test(data.message)) {
+              if (formStatus) {
+                formStatus.className = 'form-status form-status--success is-visible';
+                formStatus.textContent =
+                  'One-time activation email sent to admin@pandosoftindia.com. Please click "Activate Form" in that email, then submit again.';
+              }
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML =
+                  'Submit Enquiry <svg class="arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
+              }
             } else {
-              finishError();
+              finishError(data.message || null);
             }
           })
-          .catch(finishError);
+          .catch(function () {
+            finishError();
+          });
       } else {
         setTimeout(finishSuccess, 350);
       }
